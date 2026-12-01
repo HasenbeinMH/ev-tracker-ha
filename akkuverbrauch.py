@@ -302,8 +302,8 @@ def _staende_speichern(neu: dict):
 def entnahme_je_monat() -> dict:
     """kWh, die je Monat mehr aus dem Akku kamen als hineingeladen wurden:
     (Akkustand Anfang − Ende) ÷ 100 × Kapazitaet. Negativ, wenn der Akku am
-    Monatsende voller ist. Damit wird "Verbrauch laut Wallbox/Ladesaeule" korrigiert – sonst
-    zaehlt z. B. ein voll uebernommenes Auto, das erst spaeter geladen wird, zu wenig.
+    Monatsende voller ist. Fliesst seit 3.9.7 nicht mehr in "Verbrauch laut Wallbox/Ladesaeule"
+    ein – der rechnet nur mit den dort geladenen kWh, passend zu Stromkosten und Ersparnis.
     In der Gesamtsicht mehrerer Fahrzeuge die Summe aller."""
     import json
     if db.aktuelles_fahrzeug() is None:

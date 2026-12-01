@@ -97,12 +97,12 @@ def _zeitraum_kennzahlen(von: str, bis: str, monate: list) -> dict:
         a["kosten"] += l["gesamtpreis"]
         a["anzahl"] += 1
 
-    # Plus, was der Akku in den Monaten netto hergab (wie zeitraum.kennzahlen)
-    kwh_v = kwh
-    if kwh and not cfg["simulation"]:
-        import akkuverbrauch
-        entnahme = akkuverbrauch.entnahme_je_monat()
-        kwh_v += sum(entnahme.get(m, 0.0) for m in monate)
+    # Verbrauch laut Wallbox/Ladesaeule: die dort geladenen kWh plus Monatsuebertrag
+    # (erste Ladung des Folgemonats, wie zeitraum.kennzahlen)
+    uebertrag = berechnung.uebertrag_je_monat()
+    rein = sum((uebertrag.get(m) or {}).get("rein", 0.0) for m in monate)
+    raus = sum((uebertrag.get(m) or {}).get("raus", 0.0) for m in monate)
+    kwh_v = max(kwh + rein - raus, 0.0) if kwh else 0.0
 
     return {
         "km": km,
@@ -116,6 +116,9 @@ def _zeitraum_kennzahlen(von: str, bis: str, monate: list) -> dict:
         "liter": liter,
         "co2": berechnung.co2_kg(liter, cfg["co2_faktor_benzin"]),
         "_kwh_v": kwh_v,
+        "uebertrag_rein": rein, "uebertrag_raus": raus,
+        # Uebertrag noch hochgerechnet – die erste Ladung danach fehlt (Korrektur-Mail folgt)
+        "verbrauch_vorlaeufig": bool(kwh) and berechnung.uebertrag_vorlaeufig(uebertrag, monate),
         "verbrauch": (kwh_v / km * 100) if km > 0 and kwh_v > 0 else None,
         "kosten_pro_100km": (strom_kosten / km * 100) if km > 0 else None,
         "nach_anbieter": nach_anbieter,
@@ -126,7 +129,7 @@ def _summe(liste: list, je: list) -> dict:
     """Berichtswerte mehrerer Fahrzeuge: Summen addiert, Verhaeltnisse neu gebildet."""
     s = {k: sum(x[k] for x in liste) for k in
          ("km", "kwh", "ladevorgaenge", "strom_kosten", "benzin_kosten", "ersparnis",
-          "thg", "liter", "co2", "_kwh_v")}
+          "thg", "liter", "co2", "_kwh_v", "uebertrag_rein", "uebertrag_raus")}
     nach_anbieter = {}
     for x in liste:
         for name, a in x["nach_anbieter"].items():
@@ -138,6 +141,7 @@ def _summe(liste: list, je: list) -> dict:
         **s,
         "avg_benzin": s["benzin_kosten"] / s["liter"] if s["liter"] else (preise[0] if preise else None),
         "verbrauch": (s["_kwh_v"] / s["km"] * 100) if s["km"] > 0 and s["_kwh_v"] > 0 else None,
+        "verbrauch_vorlaeufig": any(x.get("verbrauch_vorlaeufig") for x in liste),
         "kosten_pro_100km": (s["strom_kosten"] / s["km"] * 100) if s["km"] > 0 else None,
         "nach_anbieter": nach_anbieter,
         "je_fahrzeug": [{"name": fz["name"], **k} for fz, k in je],
@@ -290,6 +294,18 @@ def _kachel(wert, label, farbe="#2d6a9f"):
             f'<div class="l">{label}</div></div>')
 
 
+def _uebertrag_text(d: dict) -> str:
+    """Zusatz zur Verbrauchszeile: mit wie vielen kWh Monatsuebertrag gerechnet wurde
+    (berechnung.uebertraege) – sonst passt der Verbrauch nicht zu geladene kWh ÷ km."""
+    netto = d.get("uebertrag_rein", 0.0) - d.get("uebertrag_raus", 0.0)
+    if abs(netto) < 0.05:
+        return ""
+    text = _("inkl. {0} kWh Übertrag", ("+" if netto > 0 else "−") + fmt(abs(netto), 1))
+    if d.get("verbrauch_vorlaeufig"):
+        text += " · " + _("vorläufig, hochgerechnet bis zur ersten Ladung im neuen Monat")
+    return text
+
+
 def als_html(bericht: dict) -> str:
     d = bericht["daten"]
     v = bericht["vergleich"]
@@ -304,6 +320,8 @@ def als_html(bericht: dict) -> str:
     )
 
     verbrauch = fmt(d["verbrauch"], 1, "kWh/100km") if d["verbrauch"] else "–"
+    if d["verbrauch"] and d.get("verbrauch_vorlaeufig"):
+        verbrauch = "≈ " + verbrauch
     pro100 = fmt(d["kosten_pro_100km"], 2, "&euro;") if d["kosten_pro_100km"] else "–"
     zeilen = [
         (_("Gefahrene Strecke"), fmt(d["km"], 0, "km"),
@@ -311,7 +329,7 @@ def als_html(bericht: dict) -> str:
         (_("Geladene Energie"), fmt(d["kwh"], 1, "kWh"),
          _delta_text(d["kwh"], v["kwh"], 1, "kWh")),
         (_("Ladevorgänge"), str(d["ladevorgaenge"]), ""),
-        (_("Verbrauch laut Wallbox/Ladesäule"), verbrauch, ""),
+        (_("Verbrauch laut Wallbox/Ladesäule"), verbrauch, _uebertrag_text(d)),
         (_("Stromkosten"), fmt(d["strom_kosten"], 2, "&euro;"),
          _delta_text(d["strom_kosten"], v["strom_kosten"], 2, "&euro;", "niedrig")),
         (_("Kosten je 100 km"), pro100, ""),

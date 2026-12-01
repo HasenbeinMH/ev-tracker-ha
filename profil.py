@@ -171,7 +171,9 @@ def jahresvergleich(daten: dict) -> dict:
         reihe["verbrauch"][i] = w["verbrauch"]
         reihe["verbrauch_akku"][i] = w["verbrauch_akku"]
         reihe["kosten_100km"][i] = round(w["strom_kosten"] / km * 100, 2) if km and w["strom_kosten"] else None
-        reihe["ersparnis"][i] = w["ersparnis"] if km else None
+        # auch Monate nur mit Kosten (z. B. Grundgebuehr) – sonst passt die Summe nicht
+        # zur Kraftstoff-Ersparnis des Jahres in der Tabelle darunter
+        reihe["ersparnis"][i] = w["ersparnis"] if km or w["strom_kosten"] else None
     jahre = sorted(je_jahr)
     kennzahlen = {j: zeitraum.kennzahlen(zeitraum.aufloesen(j), daten) for j in jahre}
     return {"jahre": jahre, "werte": je_jahr, "kennzahlen": kennzahlen}

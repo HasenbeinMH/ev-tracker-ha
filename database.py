@@ -1715,6 +1715,9 @@ MAIL_DEFAULTS = {
     # Merker, wann zuletzt versendet wurde (Format YYYY-MM bzw. YYYY)
     "mail_letzter_monat": "",
     "mail_letztes_jahr":  "",
+    # Monatsbericht mit vorlaeufigem Verbrauch (Monatsuebertrag hochgerechnet):
+    # JSON {"monat": "YYYY-MM", "verbrauch": kWh/100 km} – fuer die Korrektur-Mail
+    "mail_vorlaeufig":    "",
     # Auf vollstaendige Daten warten, bevor der Monatsbericht rausgeht
     "bericht_warten":       "1",
     "bericht_max_wartetage": "10",

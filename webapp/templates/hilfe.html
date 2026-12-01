@@ -408,7 +408,8 @@
 <h3>Automatischer Versand</h3>
 <ul>
   <li>Der <b>Monatsbericht</b> geht ab dem 1. des Folgemonats raus, der <b>Jahresbericht</b> ab dem 1. Januar – jeweils einmal.</li>
-  <li>Ist „Erst senden, wenn der Monat vollständig ist" aktiv, wartet die App bis zu der eingestellten Anzahl Tage. Danach geht der Bericht mit einem Hinweis auf die Lücken trotzdem raus.</li>
+  <li>Ist „Erst senden, wenn der Monat vollständig ist" aktiv, wartet die App bis zu der eingestellten Anzahl Tage – auf km, Kraftstoffpreis und fehlende Ladebelege. Danach geht der Bericht mit einem Hinweis auf die Lücken trotzdem raus.</li>
+  <li>Fehlt für den Verbrauch noch die erste Ladung im neuen Monat (Übertrag, siehe Formeln), geht der Bericht mit einem <b>vorläufigen, hochgerechneten Verbrauch</b> (≈) raus. Kommt die Ladung und ändert den Verbrauch um mindestens 0,1 kWh/100 km, folgt der Bericht noch einmal als <b>Korrektur</b>.</li>
 </ul>
 
 <h2 id="backup">Backup <a class="hb-oben" href="#oben">↑ nach oben</a></h2>
@@ -526,7 +527,7 @@
   <tr><td>Mehrpreis</td><td><code>Kaufpreis E-Auto − vergleichbarer {{ kf.fahrzeug }} − Förderung</code></td></tr>
   <tr><td>Amortisiert zu</td><td><code>Gesamt-Ersparnis (gesamter Zeitraum) ÷ Mehrpreis × 100</code></td></tr>
   <tr><td>Prognose Amortisation</td><td><code>(Mehrpreis − Gesamt-Ersparnis) ÷ Ø Gesamt-Ersparnis je Monat (letzte 12 abgeschlossene Monate)</code></td></tr>
-  <tr><td>Verbrauch je Monat (laut Wallbox/Ladesäule)</td><td><code>(kWh (Monat) + Akkustand Monatsanfang − Monatsende [%] ÷ 100 × Akkukapazität) ÷ km (Monat) × 100</code> – der Akku-Teil gleicht aus, wenn der Akku am Monatsende leerer oder voller ist als am Anfang (z. B. Auto voll übernommen, nur bis 80 % nachgeladen). Im laufenden Monat gilt als Monatsende der Akkustand von jetzt aus Home Assistant (höchstens 5 Minuten alt) – so passt er zu Ladungen, die seit dem letzten Abruf geschickt wurden. Ohne Batterie-Sensor entfällt er.</td></tr>
+  <tr><td>Verbrauch je Monat (laut Wallbox/Ladesäule)</td><td><code>(kWh (Monat) + Übertrag) ÷ km (Monat) × 100</code> – dieselben kWh, die an Wallbox oder Ladesäule gemessen und bezahlt wurden und Stromkosten und Ersparnis bestimmen; die Ladeverluste sind enthalten. <b>Übertrag:</b> Eine Ladung füllt auf, was seit der vorigen Ladung gefahren wurde. Von der ersten Ladung im neuen Monat zählt deshalb der Teil zum alten Monat, der auf dessen km entfällt: <code>kWh der Ladung × km nach der vorigen Ladung bis Monatsende ÷ km nach der vorigen Ladung bis zum Ladetag</code>; dem neuen Monat fehlt dieser Teil. Beispiel: letzte Ladung am 25.11., danach 80 km bis Monatsende und 40 km bis zur Ladung mit 24 kWh am 03.12. → 16 kWh zählen zum November. Braucht einzelne Ladungen und km je Tag (Kilometerstand-Sensor); bei Heimladungen als Monatssumme entfällt er. Bis diese Ladung da ist, wird hochgerechnet: <code>km nach der letzten Ladung bis Monatsende × bisheriger Ø des Monats</code> (Ø = kWh des Monats ohne den Teil für den Vormonat ÷ km vom Monatsersten bis zur letzten Ladung; unter 100 km der Ø aller Ladungen) – angezeigt mit ≈ und danach durch den echten Wert ersetzt. Stromkosten und geladene kWh bleiben beim Ladedatum. Ist der Akku bei der Übernahme deutlich voller als später (z. B. Auto voll übernommen, nur bis 80 % nachgeladen), fällt der erste Monat trotzdem zu niedrig aus. Den Verbrauch ohne Ladeverluste zeigt „Verbrauch laut Auto-Akku“.</td></tr>
   <tr><td>Ø Verbrauch (gewichtet)</td><td><code>Σ kWh ÷ Σ km × 100</code></td></tr>
   <tr><td>Kosten je 100 km</td><td><code>Stromkosten ÷ km × 100</code></td></tr>
   <tr><td>Monatliche Ersparnis</td><td><code>{{ kf.name }}kosten (Monat) − Ladekosten (Monat)</code></td></tr>

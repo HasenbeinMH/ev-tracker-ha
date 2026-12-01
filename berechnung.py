@@ -270,28 +270,171 @@ def benzin_kosten(km_je_monat: dict, preise: dict, benziner_verbrauch: float,
                for m, km in km_je_monat.items())
 
 
+def _tage(von: str, bis: str) -> list:
+    """Tage 'YYYY-MM-DD' von (exklusiv) bis bis (inklusive)."""
+    from datetime import date, timedelta
+    t, ende = date.fromisoformat(von) + timedelta(days=1), date.fromisoformat(bis)
+    tage = []
+    while t <= ende:
+        tage.append(t.isoformat())
+        t += timedelta(days=1)
+    return tage
+
+
+def uebertraege(lade: list, km_tage: dict) -> dict:
+    """Monatsuebertrag fuer "Verbrauch laut Wallbox/Ladesaeule".
+
+    Eine Ladung fuellt auf, was seit der vorigen Ladung verfahren wurde. Die erste Ladung
+    eines Monats gehoert deshalb anteilig zu den Vormonaten: Anteil = km der Tage nach der
+    vorigen Ladung bis Monatsende ÷ km der Tage nach der vorigen Ladung bis zum Ladetag.
+    Nur Wallbox-kWh und km je Tag (`km_tage` {'YYYY-MM-DD': km}) – kein Akkustand.
+
+    Nach der letzten Ladung ueberhaupt fehlt die Ladung, die die km bis Monatsende
+    auffuellt. Bis sie kommt, wird hochgerechnet (vorlaeufig): km nach der letzten Ladung
+    bis Monatsende × bisheriger Ø des Monats (siehe _hochrechnung).
+
+    Kein Uebertrag, wenn ein beteiligter Monat Heimladungen nur als Monatssumme hat (kein
+    Ladezeitpunkt) oder km einzelner Tage fehlen.
+    Rueckgabe {monat: {"kwh": netto, "rein": kWh, "raus": kWh, "rein_datum", "raus_datum",
+    "vorlaeufig", "hoch_km", "hoch_schnitt"}} – "rein" kommt aus der ersten Ladung des
+    Folgemonats (rein_datum) bzw. ist hochgerechnet (vorlaeufig: hoch_km × hoch_schnitt
+    kWh/100 km), "raus" geht aus der ersten Ladung dieses Monats (raus_datum) an die Vormonate."""
+    if not km_tage:
+        return {}
+    je_tag, monatssummen = {}, set()
+    for l in lade:
+        if l.get("grundgebuehr") or l.get("simuliert") or not l.get("menge_kwh"):
+            continue
+        if ist_heim_import(l):
+            monatssummen.add(l["datum"][:7])
+            continue
+        je_tag[l["datum"][:10]] = je_tag.get(l["datum"][:10], 0.0) + l["menge_kwh"]
+    folge = sorted(je_tag)
+    erg = {}
+
+    def eintrag(m):
+        return erg.setdefault(m, {"kwh": 0.0, "rein": 0.0, "raus": 0.0,
+                                  "rein_datum": None, "raus_datum": None,
+                                  "vorlaeufig": False, "hoch_km": None, "hoch_schnitt": None})
+
+    for vorher, tag in zip(folge, folge[1:]):
+        neu = tag[:7]
+        if vorher[:7] == neu:
+            continue                        # nicht die erste Ladung des Monats
+        tage = _tage(vorher, tag)
+        if any(t not in km_tage for t in tage):
+            continue                        # km einzelner Tage fehlen
+        km_m = {}
+        for t in tage:
+            km_m[t[:7]] = km_m.get(t[:7], 0.0) + km_tage[t]
+        if set(km_m) & monatssummen:
+            continue
+        gesamt = sum(km_m.values())
+        if gesamt <= 0:
+            continue
+        for m, km in km_m.items():
+            if m == neu or km <= 0:
+                continue
+            anteil = je_tag[tag] * km / gesamt
+            e = eintrag(m)
+            e["rein"] += anteil
+            e["rein_datum"] = tag
+            e = eintrag(neu)
+            e["raus"] += anteil
+            e["raus_datum"] = tag
+    if folge:
+        _hochrechnung(folge, je_tag, km_tage, monatssummen, erg, eintrag)
+    for e in erg.values():
+        e["kwh"] = e["rein"] - e["raus"]
+    return erg
+
+
+HOCH_MIN_KM = 100   # weniger km reichen nicht fuer einen Ø – dann der Ø aller Ladungen
+
+
+def _hochrechnung(folge, je_tag, km_tage, monatssummen, erg, eintrag):
+    """Vorlaeufiger Uebertrag fuer den Monat der letzten Ladung: km nach ihr bis
+    Monatsende (soweit schon da) × bisheriger Ø des Monats = (kWh des Monats − was davon
+    an Vormonate ging) ÷ km vom Monatsersten bis zur letzten Ladung. Reichen diese km
+    nicht (HOCH_MIN_KM), gilt der Ø aller Ladungen seit der ersten."""
+    import calendar
+    letzte = folge[-1]
+    monat = letzte[:7]
+    if monat in monatssummen:
+        return
+    ende = f"{monat}-{calendar.monthrange(int(monat[:4]), int(monat[5:7]))[1]:02d}"
+    hoch_km = sum(km_tage.get(t, 0.0) for t in _tage(letzte, ende))
+    if hoch_km <= 0:
+        return
+    kwh = sum(v for t, v in je_tag.items() if t[:7] == monat) - (erg.get(monat) or {}).get("raus", 0.0)
+    km = sum(km_tage.get(t, 0.0) for t in [f"{monat}-01"] + _tage(f"{monat}-01", letzte))
+    if km < HOCH_MIN_KM or kwh <= 0:
+        kwh = sum(je_tag[t] for t in folge[1:])
+        km = sum(km_tage.get(t, 0.0) for t in _tage(folge[0], letzte))
+        if km < HOCH_MIN_KM or kwh <= 0:
+            return
+    e = eintrag(monat)
+    e["rein"] += kwh / km * hoch_km
+    e["vorlaeufig"] = True
+    e["hoch_km"] = hoch_km
+    e["hoch_schnitt"] = kwh / km * 100
+
+
+def uebertrag_je_monat() -> dict:
+    """uebertraege() fuer das aktuelle Fahrzeug aus der Datenbank; in der Gesamtsicht
+    mehrerer Fahrzeuge je Fahrzeug gerechnet und addiert. Im Simulationsmodus leer."""
+    if db.aktuelles_fahrzeug() is None:
+        summe = {}
+        for fz in db.fahrzeuge():
+            with db.fahrzeug_kontext(fz["id"]):
+                for m, e in uebertrag_je_monat().items():
+                    s = summe.setdefault(m, {"kwh": 0.0, "rein": 0.0, "raus": 0.0,
+                                             "rein_datum": None, "raus_datum": None,
+                                             "vorlaeufig": False, "hoch_km": None,
+                                             "hoch_schnitt": None})
+                    for k in ("kwh", "rein", "raus"):
+                        s[k] += e[k]
+                    s["rein_datum"] = s["rein_datum"] or e["rein_datum"]
+                    s["raus_datum"] = s["raus_datum"] or e["raus_datum"]
+                    s["vorlaeufig"] = s["vorlaeufig"] or e["vorlaeufig"]
+                    if e["hoch_km"]:
+                        s["hoch_km"] = (s["hoch_km"] or 0.0) + e["hoch_km"]
+        return summe
+    if db.get_config()["simulation"]:
+        return {}
+    km_tage = {t["datum"]: t["km"] for t in db.get_fahrten_tage()}
+    return uebertraege(ladevorgaenge(), km_tage)
+
+
+def uebertrag_vorlaeufig(uebertrag: dict, monate) -> bool:
+    """Ist der Uebertrag eines der Monate noch hochgerechnet (erste Ladung danach fehlt)?"""
+    return any((uebertrag.get(m) or {}).get("vorlaeufig") for m in monate)
+
+
+def uebertrag_kwh(uebertrag: dict, monat: str) -> float:
+    return (uebertrag.get(monat) or {}).get("kwh", 0.0)
+
+
 def verbrauch_pro_monat() -> list:
-    """Verbrauch je Monat in kWh/100km, nur Monate mit km und Ladung.
-    Zu den geladenen kWh kommt, was der Akku im Monat netto hergab
-    (akkuverbrauch.entnahme_je_monat) – wie in zeitraum.kennzahlen.
-    Rueckgabe: [{"monat", "km", "kwh", "verbrauch"}] aufsteigend nach Monat."""
-    import akkuverbrauch
+    """Verbrauch je Monat in kWh/100km, nur Monate mit km und Ladung: (an Wallbox/Saeule
+    geladene kWh + Monatsuebertrag) ÷ km – wie in zeitraum.kennzahlen.
+    Rueckgabe: [{"monat", "km", "kwh", "uebertrag", "verbrauch"}] aufsteigend nach Monat;
+    "kwh" sind die im Monat geladenen kWh, "uebertrag" der Eintrag aus uebertraege() oder None."""
     fahrten = {f["monat"]: f["km"] for f in db.get_fahrten_monate()}
     kwh_je_monat = {}
     for l in ladevorgaenge():
         monat = (l["datum"] or "")[:7]
         kwh_je_monat[monat] = kwh_je_monat.get(monat, 0.0) + l["menge_kwh"]
-    if not db.get_config()["simulation"]:
-        for monat, kwh in akkuverbrauch.entnahme_je_monat().items():
-            if kwh_je_monat.get(monat):
-                kwh_je_monat[monat] += kwh
+    uebertrag = uebertrag_je_monat()
 
     ergebnis = []
     for monat in sorted(set(fahrten) & set(kwh_je_monat)):
         km, kwh = fahrten[monat], kwh_je_monat[monat]
-        if km > 0 and kwh > 0:
-            ergebnis.append({"monat": monat, "km": km, "kwh": kwh,
-                             "verbrauch": kwh / km * 100})
+        kwh_v = kwh + uebertrag_kwh(uebertrag, monat)
+        if km > 0 and kwh > 0 and kwh_v > 0:
+            ergebnis.append({"monat": monat, "km": km, "kwh": kwh, "kwh_v": kwh_v,
+                             "uebertrag": uebertrag.get(monat),
+                             "verbrauch": kwh_v / km * 100})
     return ergebnis
 
 
@@ -307,7 +450,7 @@ def verbrauch_statistik() -> dict:
                 "schnitt": None, "schnitt_ungewichtet": None}
 
     gesamt_km = sum(m["km"] for m in monate)
-    gesamt_kwh = sum(m["kwh"] for m in monate)
+    gesamt_kwh = sum(m["kwh_v"] for m in monate)
     return {
         "monate": monate,
         "niedrigster": min(monate, key=lambda m: m["verbrauch"]),

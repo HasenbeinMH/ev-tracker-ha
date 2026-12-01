@@ -188,8 +188,8 @@ def _laden_einzeln() -> dict:
         "thg": sorted(db.get_thg_eintraege(), key=lambda t: t["datum"]),
         "stromtarife": db.get_stromtarife(),
         "akku": akkuverbrauch.pro_monat(),
-        # Korrektur fuer "Verbrauch laut Wallbox/Ladesaeule"; simulierte Ladungen brauchen keine
-        "akku_entnahme": {} if cfg["simulation"] else akkuverbrauch.entnahme_je_monat(),
+        # Monatsuebertrag fuer "Verbrauch laut Wallbox/Ladesaeule" (berechnung.uebertraege)
+        "uebertrag": berechnung.uebertrag_je_monat(),
         "cfg": cfg,
         "kfz_steuer": db.get_einstellung("kfz_steuer_benziner") or 0.0,
         "kfz_steuer_eauto": db.get_einstellung("kfz_steuer_eauto") or 0.0,
@@ -273,9 +273,10 @@ def kennzahlen(z: dict, daten: dict) -> dict:
     # typisch im laufenden Monat bis zum naechsten Abruf der km
     ohne_km = sorted(m for m in kwh_m if not km_m.get(m))
     v_km = sum(km_m[m] for m in beide)
-    # Plus, was der Akku im Monat netto hergab: ohne das zaehlt z. B. ein voll
-    # uebernommenes Auto, das nur bis 80 % nachgeladen wird, viel zu wenig
-    v_kwh = sum(kwh_m[m] + _entnahme(daten, m) for m in beide)
+    # Nur die an Wallbox/Saeule geladenen kWh – dieselben, die Stromkosten und
+    # Ersparnis bestimmen –, verschoben um den Monatsuebertrag (erste Ladung des
+    # Folgemonats); der Akkustand fliesst nur in "Verbrauch laut Auto-Akku" ein
+    v_kwh = sum(kwh_m[m] + _uebertrag(daten, m) for m in beide)
     verbrauch = v_kwh / v_km * 100 if v_km and v_kwh > 0 else None
 
     a_km = sum(a["km"] for a in f["akku"])
@@ -286,7 +287,7 @@ def kennzahlen(z: dict, daten: dict) -> dict:
     # Ersparnis enthalten die Verluste also schon; hier nur, welcher Teil davon es ist.
     gemeinsam = [a for a in f["akku"] if a["monat"] in beide]
     lv = {"_lv_km": sum(km_m[a["monat"]] for a in gemeinsam),
-          "_lv_kwh": sum(kwh_m[a["monat"]] + _entnahme(daten, a["monat"]) for a in gemeinsam),
+          "_lv_kwh": sum(kwh_m[a["monat"]] + _uebertrag(daten, a["monat"]) for a in gemeinsam),
           "_lv_akm": sum(a["km"] for a in gemeinsam),
           "_lv_akwh": sum(a["kwh"] for a in gemeinsam)}
     verlust = _ladeverlust(lv)
@@ -344,12 +345,12 @@ def _ladeverlust(lv: dict):
     return anteil if 0 <= anteil <= LADEVERLUST_MAX else None
 
 
-def _entnahme(daten: dict, monat: str) -> float:
-    """kWh, die im Monat netto aus dem Akku kamen (akkuverbrauch.entnahme_je_monat) –
-    nur zu echten Ladungen, nicht zur Prognose aus der Simulation."""
+def _uebertrag(daten: dict, monat: str) -> float:
+    """Monatsuebertrag in kWh (berechnung.uebertraege) – nur zu echten Ladungen,
+    nicht zur Prognose aus der Simulation."""
     if daten["lade"] is daten.get("lade_sim"):
         return 0.0
-    return daten.get("akku_entnahme", {}).get(monat, 0.0)
+    return berechnung.uebertrag_kwh(daten.get("uebertrag") or {}, monat)
 
 
 def steuer_eauto(mon: list, daten: dict) -> float:
@@ -676,7 +677,9 @@ def monatswerte(z: dict, daten: dict) -> list:
         kosten_m[m] = kosten_m.get(m, 0) + l["gesamtpreis"]
 
     werte = []
-    for m in monate(z, daten):
+    # Plus Monate, die nur Kosten haben (Grundgebuehr eines Ladetarifs nach dem letzten
+    # Datenmonat): kennzahlen() zaehlt sie mit, sonst ergaebe die Summe einen anderen Wert
+    for m in sorted(set(monate(z, daten)) | set(kosten_m)):
         km = km_m.get(m, 0.0)
         kwh = kwh_m.get(m, 0.0)
         kosten = kosten_m.get(m, 0.0)
@@ -685,7 +688,7 @@ def monatswerte(z: dict, daten: dict) -> list:
         # die monatlich erfassten Gesamtkilometer. Nur so passen km, kWh und
         # Verbrauch in einer Zeile zusammen.
         a = akku_m.get(m)
-        kwh_v = kwh + _entnahme(daten, m) if kwh else 0.0
+        kwh_v = max(kwh + _uebertrag(daten, m), 0.0) if kwh else 0.0
         werte.append({
             "monat": m,
             "km": round(km, 1),
@@ -708,16 +711,16 @@ def _monatswerte_summe(z: dict, daten: dict) -> list:
              for m in monate(z, daten)}
     for _f, d in daten["fahrzeuge"]:
         for w in monatswerte(z, d):
-            s = summe.get(w["monat"])
-            if s is None:
-                continue
+            s = summe.setdefault(w["monat"], {
+                "monat": w["monat"], "km": 0.0, "kwh": 0.0, "strom_kosten": 0.0,
+                "ersparnis": 0.0, "_kwh_v": 0.0, "km_akku": None, "kwh_akku": None})
             for k in ("km", "kwh", "strom_kosten", "ersparnis", "_kwh_v"):
                 s[k] += w[k]
             for k in ("km_akku", "kwh_akku"):
                 if w[k]:
                     s[k] = (s[k] or 0) + w[k]
     werte = []
-    for s in summe.values():
+    for _m, s in sorted(summe.items()):
         werte.append({
             **s,
             "km": round(s["km"], 1), "kwh": round(s["kwh"], 1),

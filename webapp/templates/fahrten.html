@@ -62,12 +62,16 @@
   </div>
 </div>
 <div class="tabelle-scroll"><table>
-  <tr><th>{{ _("Monat") }}</th><th>{{ _("km") }}</th><th>{{ _("kWh") }}</th><th>{{ _("Verbrauch") }}</th><th></th></tr>
+  <tr><th>{{ _("Monat") }}</th><th>{{ _("km") }}</th><th>{{ _("kWh geladen") }}</th><th>{{ _("Übertrag") }}</th><th>{{ _("Verbrauch") }}</th><th></th></tr>
   {% for m in verbrauch.monate|reverse %}
   <tr>
     <td>{{ m.monat }}</td>
     <td>{{ "{:,.0f}".format(m.km).replace(",", ".") }}</td>
     <td>{{ "%.1f"|format(m.kwh)|replace(".", ",") }}</td>
+    {% set u = m.uebertrag %}
+    <td{% if u %} title="{% if u.vorlaeufig %}{{ _("Vorläufig: {0} km nach der letzten Ladung × Ø {1} kWh/100 km des Monats – endgültig nach der ersten Ladung im neuen Monat", "%.0f"|format(u.hoch_km), "%.1f"|format(u.hoch_schnitt or 0)|replace(".", ",")) }}{% elif u.rein %}{{ _("+{0} kWh aus der ersten Ladung im Folgemonat ({1})", "%.1f"|format(u.rein)|replace(".", ","), u.rein_datum) }}{% endif %}{% if u.rein and u.raus %} · {% endif %}{% if u.raus %}{{ _("−{0} kWh der Ladung am {1} gehören zum Vormonat", "%.1f"|format(u.raus)|replace(".", ","), u.raus_datum) }}{% endif %}"{% endif %}>
+      {% if u and (u.kwh | abs) >= 0.05 %}{{ ("≈ " if u.vorlaeufig else "") ~ ("+" if u.kwh > 0 else "−") ~ ("%.1f"|format(u.kwh | abs))|replace(".", ",") }}{% else %}–{% endif %}
+    </td>
     <td{% if m.monat == verbrauch.niedrigster.monat %} class="gruen"
        {% elif m.monat == verbrauch.hoechster.monat %} style="color:#c47a3a"{% endif %}>
       {{ _("{0} kWh/100km", "%.1f"|format(m.verbrauch)|replace(".", ",")) }}
@@ -80,7 +84,7 @@
   {% endfor %}
 </table></div>
 <p class="hint">
-  {{ _("Verbrauch = geladene kWh des Monats ÷ gefahrene km × 100. Auffällig hohe Werte entstehen, wenn ein Ladevorgang erfasst ist, der nicht ins Auto ging (z.B. gesamte PV-Erzeugung statt Auto-Ladung).") }}
+  {{ _("Verbrauch = (geladene kWh des Monats + Übertrag) ÷ gefahrene km × 100. Übertrag: Die erste Ladung im neuen Monat füllt auf, was seit der letzten Ladung gefahren wurde – der Teil für die km im alten Monat zählt zum alten Monat. Dafür braucht es einzelne Ladungen und km je Tag (Kilometerstand-Sensor); bei Heimladungen als Monatssumme entfällt er. Bis zur ersten Ladung im neuen Monat wird der Übertrag mit dem bisherigen Ø des Monats hochgerechnet (≈) und danach durch den echten Wert ersetzt. Auffällig hohe Werte entstehen, wenn ein Ladevorgang erfasst ist, der nicht ins Auto ging (z.B. gesamte PV-Erzeugung statt Auto-Ladung).") }}
 </p>
 {% else %}
 <h2>{{ _("Verbrauchsauswertung (kWh/100 km)") }}</h2>

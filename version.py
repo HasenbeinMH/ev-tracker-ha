@@ -19,10 +19,21 @@ Zaehlweise: major = grosse Umbauten, minor = neue Funktion,
 patch = Fehlerbehebung oder Detailverbesserung.
 """
 
-VERSION = "3.9.6"
+VERSION = "3.9.7"
 
 # Neueste Version zuerst. "aenderungen" ist eine Liste von Klartextzeilen.
 CHANGELOG = [
+    {
+        "version": "3.9.7",
+        "datum": "2026-12-01",
+        "titel": "Verbrauch passt zu den Kosten",
+        "aenderungen": [
+            "Behoben: „Verbrauch laut Wallbox/Ladesaeule“ zaehlte den Akkustand mit – zu den geladenen kWh kam, was der Akku im Monat netto hergab. Dadurch passte der Verbrauch nicht zu geladener Energie, Stromkosten und Kosten je 100 km (z. B. 116,7 kWh auf 603 km ergaben 21,4 statt 19,4 kWh/100 km). Er rechnet jetzt ueberall – Dashboard, Statistik, Fahrten, Berichte, Profil und geschaetzte Ladeverluste – nur mit den an Wallbox oder Ladesaeule gemessenen kWh. Den Verbrauch ohne Ladeverluste zeigt weiter „Verbrauch laut Auto-Akku“",
+            "Neu: Monatsuebertrag beim Verbrauch – die erste Ladung im neuen Monat fuellt auf, was seit der letzten Ladung gefahren wurde; der Teil fuer die km im alten Monat zaehlt jetzt zum alten Monat (Beispiel: 80 km nach der letzten Novemberladung, 40 km bis zur Ladung mit 24 kWh am 3.12. – 16 kWh zaehlen zum November). Rechnet nur mit Wallbox-kWh und km je Tag (Kilometerstand-Sensor), braucht einzelne Ladungen; bei Heimladungen als Monatssumme entfaellt er. Stromkosten und geladene kWh bleiben beim Ladedatum. Die Fahrten-Seite zeigt den Uebertrag in einer eigenen Spalte, der Monatsbericht neben dem Verbrauch",
+            "Bis zur ersten Ladung im neuen Monat wird der Uebertrag hochgerechnet: km nach der letzten Ladung bis Monatsende × bisheriger Ø des Monats – angezeigt mit ≈ und danach durch den echten Wert ersetzt. Der Monatsbericht geht dann mit vorlaeufigem Verbrauch raus; aendert die erste Ladung im neuen Monat den Verbrauch um mindestens 0,1 kWh/100 km, kommt der Bericht noch einmal als Korrektur",
+            "Behoben: Monate, in denen nur die Grundgebuehr eines Ladetarifs anfiel (noch keine km), fehlten im Verlauf der Statistik ueber den gesamten Zeitraum und in der Ersparnis-Kurve des Jahresvergleichs – die Summen passten dort nicht zur Kraftstoff-Ersparnis",
+        ],
+    },
     {
         "version": "3.9.6",
         "datum": "2026-11-10",

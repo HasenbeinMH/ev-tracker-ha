@@ -412,7 +412,8 @@
 <h3>Automatic sending</h3>
 <ul>
   <li>The <b>monthly report</b> goes out from the 1st of the following month, the <b>annual report</b> from 1 January – each once.</li>
-  <li>If “Only send when the month is complete” is active, the app waits up to the set number of days. After that the report goes out anyway with a note on the gaps.</li>
+  <li>If “Only send when the month is complete” is active, the app waits up to the set number of days – for km, fuel price and missing charging receipts. After that the report goes out anyway with a note on the gaps.</li>
+  <li>If the first charge in the new month is still missing for consumption (carry-over, see formulas), the report goes out with a <b>provisional, projected consumption</b> (≈). When the charge arrives and changes consumption by at least 0.1 kWh/100 km, the report is sent again as a <b>correction</b>.</li>
 </ul>
 
 <h2 id="backup">Backup <a class="hb-oben" href="#oben">↑ back to top</a></h2>
@@ -530,7 +531,7 @@
   <tr><td>Extra cost</td><td><code>purchase price EV − comparable {{ kf.fahrzeug }} − subsidies</code></td></tr>
   <tr><td>Recovered</td><td><code>total savings (entire period) ÷ extra cost × 100</code></td></tr>
   <tr><td>Payback forecast</td><td><code>(extra cost − total savings) ÷ average total savings per month (last 12 completed months)</code></td></tr>
-  <tr><td>Consumption per month (per wallbox/charging station)</td><td><code>(kWh (month) + battery level start of month − end of month [%] ÷ 100 × battery capacity) ÷ km (month) × 100</code> – the battery part corrects for a battery that is emptier or fuller at the end of the month than at the start (e.g. car taken over full, only recharged to 80 %). In the current month the end is the battery level right now from Home Assistant (at most 5 minutes old), so it matches charges sent since the last fetch. Without a battery sensor it is left out.</td></tr>
+  <tr><td>Consumption per month (per wallbox/charging station)</td><td><code>(kWh (month) + carry-over) ÷ km (month) × 100</code> – the same kWh that were metered and paid at the wallbox or charging station and that determine electricity costs and savings; charging losses are included. <b>Carry-over:</b> a charge refills what was driven since the previous charge. Of the first charge in a new month, the part that falls on the old month's km therefore counts towards the old month: <code>kWh of the charge × km after the previous charge until month end ÷ km after the previous charge until the charging day</code>; the new month loses this part. Example: last charge on 25 Nov, then 80 km until month end and 40 km until the charge of 24 kWh on 3 Dec → 16 kWh count towards November. Needs individual charges and km per day (odometer sensor); with home charging as a monthly total it is left out. Until this charge arrives, it is projected: <code>km after the last charge until month end × the month's average so far</code> (average = kWh of the month without the part for the previous month ÷ km from the 1st of the month to the last charge; below 100 km the average of all charges) – shown with ≈ and then replaced by the actual value. Electricity costs and charged kWh stay with the charging date. If the battery is clearly fuller at takeover than later (e.g. car taken over full, only recharged to 80 %), the first month still comes out too low. Consumption without charging losses is shown by “consumption according to car battery”.</td></tr>
   <tr><td>Ø consumption (weighted)</td><td><code>Σ kWh ÷ Σ km × 100</code></td></tr>
   <tr><td>Costs per 100 km</td><td><code>electricity costs ÷ km × 100</code></td></tr>
   <tr><td>Monthly savings</td><td><code>{{ kf.name }} costs (month) − charging costs (month)</code></td></tr>

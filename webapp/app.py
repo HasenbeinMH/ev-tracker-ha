@@ -3,6 +3,7 @@ EV Tracker – Web-Version (FastAPI)
 Nutzt dieselben Kern-Module wie die Desktop-App:
 database.py, berechnung.py, ha_client.py, pdf_parser.py, charts.py
 """
+import json
 import os
 import re
 import shutil
@@ -451,7 +452,7 @@ def dashboard(request: Request, zeitraum: str | None = None):
             co2_je_monat=daten["co2_je_monat"] if gesamt else None),
         "verbrauch": charts.chart_verbrauch_100km(
             f["lade"], f["fahrten"], ev_ref=cfg["ev_verbrauch"], akku_monate=f["akku"],
-            akku_entnahme=daten["akku_entnahme"]),
+            uebertrag=daten["uebertrag"]),
         "strommix": charts.chart_strommix(f["lade"]),
         "benzin": charts.chart_benzinpreise(f["benzin"]),
         "strom": charts.chart_stromtarif(daten["stromtarife"], von=z["von"], bis=z["bis"]),
@@ -2487,7 +2488,13 @@ def _versand_pruefen_kontext():
                 text=berichte.als_text(bericht), cfg=cfg)
             if ok:
                 db.set_einstellung("mail_letzter_monat", marke)
+                d = bericht["daten"]
+                db.set_einstellung("mail_vorlaeufig", json.dumps(
+                    {"monat": marke, "verbrauch": d["verbrauch"]})
+                    if d.get("verbrauch_vorlaeufig") and d["verbrauch"] else "")
             print(f"[Bericht] Monat {marke}: {meldung}", flush=True)
+        else:
+            _korrektur_pruefen(cfg)
 
     # Jahresbericht: ab dem 1. Januar, einmal pro Jahr
     if cfg.get("mail_jahr_aktiv") == "1":
@@ -2501,6 +2508,41 @@ def _versand_pruefen_kontext():
             if ok:
                 db.set_einstellung("mail_letztes_jahr", vorjahr)
             print(f"[Bericht] Jahr {vorjahr}: {meldung}", flush=True)
+
+
+KORREKTUR_AB = 0.1      # kWh/100 km – kleinere Aenderungen sind keine Mail wert
+
+
+def _korrektur_pruefen(cfg: dict):
+    """Ging der Monatsbericht mit vorlaeufigem Verbrauch raus (Monatsuebertrag
+    hochgerechnet) und ist die erste Ladung im neuen Monat inzwischen da, kommt der
+    Bericht noch einmal als Korrektur – nur wenn sich der Verbrauch spuerbar aendert."""
+    try:
+        merker = json.loads(cfg.get("mail_vorlaeufig") or "{}")
+        jahr, monat = int(merker["monat"][:4]), int(merker["monat"][5:7])
+        vorher = float(merker["verbrauch"])
+    except (ValueError, KeyError, TypeError):
+        return
+    bericht = berichte.monatsbericht(jahr, monat)
+    d = bericht["daten"]
+    if d.get("verbrauch_vorlaeufig"):
+        return                                  # erste Ladung noch nicht da
+    if d["verbrauch"] is None or abs(d["verbrauch"] - vorher) < KORREKTUR_AB:
+        db.set_einstellung("mail_vorlaeufig", "")
+        print(f"[Bericht] Monat {merker['monat']}: Verbrauch endgültig, keine Korrektur nötig",
+              flush=True)
+        return
+    bericht["titel"] += " – " + _("Korrektur")
+    bericht["hinweis"] = _("Korrektur: Der Verbrauch laut Wallbox/Ladesäule beträgt endgültig {0} statt vorläufig {1} – die erste Ladung im neuen Monat ist jetzt da.",
+                           berichte.fmt(d["verbrauch"], 1, "kWh/100km"),
+                           berichte.fmt(vorher, 1, "kWh/100km"))
+    ok, meldung = mailer.sende_mail(
+        betreff=f"EV Tracker – {bericht['titel']}",
+        html=berichte.als_html(bericht),
+        text=bericht["hinweis"] + "\n\n" + berichte.als_text(bericht), cfg=cfg)
+    if ok:
+        db.set_einstellung("mail_vorlaeufig", "")
+    print(f"[Bericht] Korrektur {merker['monat']}: {meldung}", flush=True)
 
 
 def _naechster_lauf(jetzt: datetime) -> datetime:
