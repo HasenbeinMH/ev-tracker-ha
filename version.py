@@ -19,10 +19,19 @@ Zaehlweise: major = grosse Umbauten, minor = neue Funktion,
 patch = Fehlerbehebung oder Detailverbesserung.
 """
 
-VERSION = "3.9.7"
+VERSION = "3.9.8"
 
 # Neueste Version zuerst. "aenderungen" ist eine Liste von Klartextzeilen.
 CHANGELOG = [
+    {
+        "version": "3.9.8",
+        "datum": "2026-12-12",
+        "titel": "Tarife verschiedener Anbieter vergleichen",
+        "aenderungen": [
+            "Neu: Vergleich ueber Anbieter hinweg – ein Tarif mit „nur Vergleich“ eines Anbieters, bei dem du kein eigenes Abo hast, wird gegen dein Abo gerechnet (z. B. EnBW M gegen Ionity und Aral pulse): Break-even, Diagramm, Monatstabelle und die Dashboard-Kachel „Lade-Abo“",
+            "Verglichen werden die Ladungen beim Anbieter deines Abos, die Blockiergebuehr wie tatsaechlich bezahlt. Bei Abos bei mehreren Anbietern zaehlt ein Vergleichstarif eines dieser Anbieter nur beim eigenen Abo",
+        ],
+    },
     {
         "version": "3.9.7",
         "datum": "2026-12-01",

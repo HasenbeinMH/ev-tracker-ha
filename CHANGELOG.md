@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.9.8] - 2026-12-12
+
+### Tarife verschiedener Anbieter vergleichen
+- Neu: Vergleich ueber Anbieter hinweg – ein Tarif mit „nur Vergleich“ eines Anbieters, bei dem du kein eigenes Abo hast, wird gegen dein Abo gerechnet (z. B. EnBW M gegen Ionity und Aral pulse): Break-even, Diagramm, Monatstabelle und die Dashboard-Kachel „Lade-Abo“
+- Verglichen werden die Ladungen beim Anbieter deines Abos, die Blockiergebuehr wie tatsaechlich bezahlt. Bei Abos bei mehreren Anbietern zaehlt ein Vergleichstarif eines dieser Anbieter nur beim eigenen Abo
+
 ## [3.9.7] - 2026-12-01
 
 ### Verbrauch passt zu den Kosten

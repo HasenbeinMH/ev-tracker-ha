@@ -262,13 +262,13 @@
 
 {% elif b.id == "abo" %}
 {% if abo %}
-{# Lade-Abo: Break-even je Anbieter mit Vergleichstarif – Details auf der Seite Ladetarife #}
+{# Lade-Abo: Break-even je Abo und Vergleichstarif – Details auf der Seite Ladetarife #}
 <div class="card amortisation">
   <h2 style="margin-top:0">{{ _("🏷️ Lohnt sich das Abo?") }}</h2>
   {% for r in abo %}
   {% for v in r.vergleiche %}
   {% set be = v.break_even %}
-  {% set name = (r.anbieter ~ " " ~ v.name) | trim %}
+  {% set name = v.titel %}
   <div class="amo-wert" style="font-size:15px">
     {% if be.art == "ab" %}{{ _("Ab {0} kWh im Monat ist dein Abo günstiger als {1}.", be.kwh | de(0), name) }}
     {% elif be.art == "bis" %}{{ _("Bis {0} kWh im Monat ist dein Abo günstiger als {1}.", be.kwh | de(0), name) }}

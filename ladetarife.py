@@ -10,7 +10,7 @@ galt. Ueber berechnung.ladevorgaenge() fliesst sie als Eintrag ohne kWh in alle
 Kosten und die Ersparnis ein.
 
 Ein Tarif mit nur_vergleich ist nicht abgeschlossen (z. B. der Ad-hoc-Preis ohne Abo
-oder ein anderes Abo desselben Anbieters): er kostet nichts und belegt keine Preise
+oder das Abo eines anderen Anbieters): er kostet nichts und belegt keine Preise
 vor; rentabilitaet() rechnet die tatsaechlichen Ladungen damit nach.
 """
 import calendar
@@ -232,8 +232,9 @@ def break_even(ist, alt, anteil_dc: float = 0.0) -> dict:
 
 def rentabilitaet(tarife: list, vergleiche: list, ladungen: list,
                   heute: date | None = None) -> list:
-    """Je Anbieter mit eigenem Abo und mindestens einem Vergleichstarif desselben
-    Anbieters: was dieselben Ladungen mit dem Vergleichstarif gekostet haetten.
+    """Je Anbieter mit eigenem Abo und mindestens einem Vergleichstarif: was dieselben
+    Ladungen mit dem Vergleichstarif gekostet haetten. Ein Vergleichstarif eines
+    Anbieters mit eigenem Abo zaehlt nur dort, einer ohne eigenes Abo bei jedem Abo.
 
     Gleiche kWh (AC/DC getrennt) mit den Preisen des Vergleichstarifs, dazu seine
     Grundgebuehr – in angefangenen Monaten anteilig wie beim eigenen Abo – und die
@@ -248,12 +249,17 @@ def rentabilitaet(tarife: list, vergleiche: list, ladungen: list,
         eigene.setdefault(t["anbieter"], []).append(t)
     gruppen = {}
     for t in vergleiche:
-        gruppen.setdefault(t["anbieter"], {}).setdefault(t["tarif_name"] or "", []).append(t)
+        gruppen.setdefault(_schluessel(t), []).append(t)
 
     jetzt = heute.strftime("%Y-%m")
     ergebnis = []
-    for anbieter in sorted(set(eigene) & set(gruppen)):
-        namen = sorted(gruppen[anbieter])
+    for anbieter in sorted(eigene):
+        # derselbe Anbieter zuerst, dann alle Anbieter ohne eigenes Abo
+        schluessel = sorted((k for k in gruppen if k[0] == anbieter or k[0] not in eigene),
+                            key=lambda k: (k[0] != anbieter, k))
+        if not schluessel:
+            continue
+        titel = [f"{a} {n}".strip() for a, n in schluessel]
         zeilen = []
         for z in (z for z in monate_ist if z["anbieter"] == anbieter):
             lade = [l for l in ladungen
@@ -263,8 +269,8 @@ def rentabilitaet(tarife: list, vergleiche: list, ladungen: list,
             g = gebuehren.get((anbieter, z["monat"]))
             faktor = g["tage"] / g["monatstage"] if g else 1.0
             alt = []
-            for name in namen:
-                v = _vergleich_im_monat(gruppen[anbieter][name], z["monat"])
+            for k in schluessel:
+                v = _vergleich_im_monat(gruppen[k], z["monat"])
                 kosten = round(_ladekosten(v, kwh_ac, kwh_dc) + z["blockier"]
                                + (v["grundgebuehr"] or 0) * faktor, 2)
                 alt.append({"kosten": kosten, "diff": round(kosten - z["gesamt"], 2)})
@@ -278,10 +284,10 @@ def rentabilitaet(tarife: list, vergleiche: list, ladungen: list,
         kwh_12 = sum(z["kwh"] for z in letzte)
         anteil_dc = sum(z["kwh_dc"] for z in letzte) / kwh_12 if kwh_12 > 0 else 0.0
         vergleich_info = []
-        for i, name in enumerate(namen):
-            v = _vergleich_im_monat(gruppen[anbieter][name], jetzt)
+        for i, k in enumerate(schluessel):
+            v = _vergleich_im_monat(gruppen[k], jetzt)
             vergleich_info.append({
-                "name": name, "tarif": v, "break_even": break_even(ist, v, anteil_dc),
+                "name": k[1], "titel": titel[i], "tarif": v, "break_even": break_even(ist, v, anteil_dc),
                 "summe": round(sum(z["alt"][i]["kosten"] for z in zeilen), 2),
                 "diff": round(sum(z["alt"][i]["diff"] for z in zeilen), 2)})
         ergebnis.append({
@@ -291,12 +297,12 @@ def rentabilitaet(tarife: list, vergleiche: list, ladungen: list,
             "kwh_monat": kwh_12 / len(letzte) if letzte else 0.0,
             "kwh_jetzt": next((z["kwh"] for z in zeilen if z["monat"] == jetzt), 0.0),
             "verlauf": monatsverlauf(anbieter, ist, [i["tarif"] for i in vergleich_info],
-                                     namen, ladungen, gebuehren, heute),
+                                     titel, ladungen, gebuehren, heute),
         })
     return ergebnis
 
 
-def monatsverlauf(anbieter, ist, vergleiche: list, namen: list, ladungen: list,
+def monatsverlauf(anbieter, ist, vergleiche: list, titel: list, ladungen: list,
                   gebuehren: dict, heute: date) -> dict:
     """Aufsummierte Kosten im laufenden Monat Tag fuer Tag: das eigene Abo startet bei
     seiner Grundgebuehr, jeder Vergleichstarif bei seiner. Die Tage reichen bis zum
@@ -323,8 +329,7 @@ def monatsverlauf(anbieter, ist, vergleiche: list, namen: list, ladungen: list,
     alt_werte = [w + rest for w in alt_werte]
     return {"monat": monat, "tage": list(range(1, heute.day + 1 + len(rest))), "ist": ist_werte,
             "ist_name": f"{anbieter} {ist['tarif_name'] or ''}".strip(),
-            "alt": [{"name": f"{anbieter} {n}".strip(), "werte": w}
-                    for n, w in zip(namen, alt_werte)]}
+            "alt": [{"name": n, "werte": w} for n, w in zip(titel, alt_werte)]}
 
 
 def seite_daten() -> dict:

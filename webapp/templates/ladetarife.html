@@ -140,10 +140,10 @@
   {% for v in r.vergleiche %}
   {% set be = v.break_even %}
   <div class="amo-wert">
-    {% if be.art == "ab" %}{{ _("Ab {0} kWh im Monat ist dein Abo günstiger als {1}.", be.kwh | de(0), (r.anbieter ~ " " ~ v.name) | trim) }}
-    {% elif be.art == "bis" %}{{ _("Bis {0} kWh im Monat ist dein Abo günstiger als {1}.", be.kwh | de(0), (r.anbieter ~ " " ~ v.name) | trim) }}
-    {% elif be.art == "immer" %}{{ _("Dein Abo ist bei jeder Lademenge günstiger als {0}.", (r.anbieter ~ " " ~ v.name) | trim) }}
-    {% else %}{{ _("{0} ist bei jeder Lademenge günstiger als dein Abo.", (r.anbieter ~ " " ~ v.name) | trim) }}{% endif %}
+    {% if be.art == "ab" %}{{ _("Ab {0} kWh im Monat ist dein Abo günstiger als {1}.", be.kwh | de(0), v.titel) }}
+    {% elif be.art == "bis" %}{{ _("Bis {0} kWh im Monat ist dein Abo günstiger als {1}.", be.kwh | de(0), v.titel) }}
+    {% elif be.art == "immer" %}{{ _("Dein Abo ist bei jeder Lademenge günstiger als {0}.", v.titel) }}
+    {% else %}{{ _("{0} ist bei jeder Lademenge günstiger als dein Abo.", v.titel) }}{% endif %}
   </div>
   {% if be.art == "ab" %}
   {% set anteil = r.kwh_jetzt / be.kwh * 100 %}
@@ -160,9 +160,9 @@
   <p class="hint" style="margin:0">
     {{ _("Bisher insgesamt mit deinem Abo: {0} €.", r.summe_ist | de(2)) }}
     {% for v in r.vergleiche %}
-      {% if v.diff > 0 %}{{ _("Mit {0} wären es {1} € gewesen – du hast {2} € gespart.", (r.anbieter ~ " " ~ v.name) | trim, v.summe | de(2), v.diff | de(2)) }}
-      {% elif v.diff < 0 %}{{ _("Mit {0} wären es {1} € gewesen – das Abo hat {2} € mehr gekostet.", (r.anbieter ~ " " ~ v.name) | trim, v.summe | de(2), (-v.diff) | de(2)) }}
-      {% else %}{{ _("Mit {0} wäre es gleich teuer gewesen.", (r.anbieter ~ " " ~ v.name) | trim) }}{% endif %}
+      {% if v.diff > 0 %}{{ _("Mit {0} wären es {1} € gewesen – du hast {2} € gespart.", v.titel, v.summe | de(2), v.diff | de(2)) }}
+      {% elif v.diff < 0 %}{{ _("Mit {0} wären es {1} € gewesen – das Abo hat {2} € mehr gekostet.", v.titel, v.summe | de(2), (-v.diff) | de(2)) }}
+      {% else %}{{ _("Mit {0} wäre es gleich teuer gewesen.", v.titel) }}{% endif %}
     {% endfor %}
   </p>
 </div>
@@ -175,7 +175,7 @@
 
 <div class="tabelle-scroll"><table>
   <tr><th>{{ _("Monat") }}</th><th>{{ _("kWh AC") }}</th><th>{{ _("kWh DC") }}</th><th>{{ _("Mit Abo €") }}</th>
-      {% for v in r.vergleiche %}<th>{{ _("{0} €", (r.anbieter ~ " " ~ v.name) | trim) }}</th><th>{{ _("Ersparnis €") }}</th>{% endfor %}</tr>
+      {% for v in r.vergleiche %}<th>{{ _("{0} €", v.titel) }}</th><th>{{ _("Ersparnis €") }}</th>{% endfor %}</tr>
   {% for m in r.monate %}
   <tr>
     <td>{{ m.monat }}</td>
@@ -195,7 +195,7 @@
 <p class="hint">{{ _("Gleiche kWh mit den Preisen des Vergleichstarifs (AC und DC getrennt), dazu seine Grundgebühr – in angefangenen Monaten anteilig wie beim Abo – und die tatsächliche Blockiergebühr. Ersparnis positiv = das Abo war günstiger.") }}</p>
 {% else %}
 <h2>{{ _("Lohnt sich das Abo?") }}</h2>
-<p class="hint">{{ _("Lege oben einen Tarif desselben Anbieters mit Haken „nur Vergleich“ an – z. B. den Ad-hoc-Preis ohne Abo (Grundgebühr 0) oder ein anderes Abo. Dann siehst du hier, was dein Laden damit gekostet hätte und ab wie vielen kWh im Monat sich dein Abo lohnt.") }}</p>
+<p class="hint">{{ _("Lege oben einen Tarif mit Haken „nur Vergleich“ an – z. B. den Ad-hoc-Preis ohne Abo (Grundgebühr 0), ein anderes Abo oder den Tarif eines anderen Anbieters. Dann siehst du hier, was dein Laden damit gekostet hätte und ab wie vielen kWh im Monat sich dein Abo lohnt.") }}</p>
 {% endfor %}
 
 <script src="static/echarts.min.js"></script>

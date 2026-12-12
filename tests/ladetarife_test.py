@@ -108,6 +108,25 @@ check("Verlauf: Ladung am 3. eingerechnet",
       f'{v["ist"][2]} {v["alt"][0]["werte"][2]} {v["alt"][1]["werte"][2]}')
 check("Ohne Vergleichstarif keine Auswertung", ladetarife.rentabilitaet(EIGEN, [], LADUNGEN, HEUTE) == [])
 
+# Vergleich mit anderen Anbietern: ohne eigenes Abo dort zaehlen sie beim EnBW-Abo
+FREMD = [{**tarif("", "2026-01-01", 54.0, 64.0, 0, 1), "anbieter": "Ionity"},
+         {**tarif("", "2026-01-01", 45.0, 55.0, 9.99, 1), "anbieter": "Aral pulse"}]
+f = ladetarife.rentabilitaet(EIGEN, FREMD, LADUNGEN, HEUTE)
+check("Fremde Anbieter: ein Block beim eigenen Abo", [x["anbieter"] for x in f] == ["EnBW"])
+check("Fremde Anbieter: beide einzeln",
+      [v["titel"] for v in f[0]["vergleiche"]] == ["Aral pulse", "Ionity"],
+      str([v["titel"] for v in f[0]["vergleiche"]]))
+aug = next(m for m in f[0]["monate"] if m["monat"] == "2026-08")
+check("Fremde Anbieter: EnBW-Ladungen mit Ionity-Preis",
+      nah(aug["alt"][1]["kosten"], 30 * 0.54 + 20 * 0.64 + 1.00), str(aug["alt"][1]))
+check("Fremde Anbieter: Namen im Verlauf",
+      [a["name"] for a in f[0]["verlauf"]["alt"]] == ["Aral pulse", "Ionity"])
+zwei = EIGEN + [{**tarif("P", "2026-01-01", 50.0, 60.0, 4.0), "anbieter": "Ionity"}]
+z = ladetarife.rentabilitaet(zwei, [VERGL[0], FREMD[1]], LADUNGEN, HEUTE)
+check("Zwei Abos: eigener Anbieter nur dort, fremder bei beiden",
+      {x["anbieter"]: [v["titel"] for v in x["vergleiche"]] for x in z}
+      == {"EnBW": ["EnBW Ad-hoc", "Aral pulse"], "Ionity": ["Aral pulse"]})
+
 # ── Ueber die Oberflaeche ────────────────────────────────────────────────────
 heute = date.today()
 start = f"{heute.year - 1}-01-01"
